@@ -151,7 +151,11 @@ activemq-data/
 
 # Environments
 .env
+.env.*
+!.env.example
 .envrc
+.azure/
+.foundry/
 .venv
 env/
 venv/
