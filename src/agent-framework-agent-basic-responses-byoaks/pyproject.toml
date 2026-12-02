@@ -1,3 +1,6 @@
+# Copyright (c) Microsoft Corporation.
+# Licensed under the MIT License.
+
 [project]
 name = "agent-framework-agent-basic-responses-byoaks"
 version = "0.1.0"

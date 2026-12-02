@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+# Copyright (c) Microsoft Corporation.
+# Licensed under the MIT License.
+
 # AKS provisioning without ACR image-admission policy.
 # Step 0: verify the existing resource group.
 # Step 1: AKS cluster and dedicated Kata sandbox node pool.

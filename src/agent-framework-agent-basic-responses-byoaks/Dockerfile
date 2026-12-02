@@ -1,3 +1,6 @@
+# Copyright (c) Microsoft Corporation.
+# Licensed under the MIT License.
+
 FROM ghcr.io/astral-sh/uv:0.11.7 AS uv
 FROM python:3.13-slim
 

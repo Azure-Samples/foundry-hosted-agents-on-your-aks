@@ -1,3 +1,6 @@
+<!-- Copyright (c) Microsoft Corporation.
+Licensed under the MIT License. -->
+
 # Agent Framework Responses agent on BYO AKS
 
 This sample deploys a Microsoft Agent Framework hosted agent to a

@@ -1,3 +1,6 @@
+<!-- Copyright (c) Microsoft Corporation.
+Licensed under the MIT License. -->
+
 # Contributing
 
 This project welcomes contributions and suggestions. Most contributions require
