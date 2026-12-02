@@ -5,12 +5,24 @@ customer-managed Azure Kubernetes Service (AKS) cluster connected to a new
 Microsoft Foundry account and project. The agent gives brief responses and
 supports multi-turn conversations.
 
+The sample is provided for a preview capability and isn't a production-ready
+deployment template. Review the prerequisites and security configuration
+before deploying it.
+
 > [!IMPORTANT]
 > Bring-your-own AKS hosting is a preview capability. Your subscription,
 > region, cluster, and Foundry extensions must be enabled and supported for
 > the preview. Confirm the current requirements with your preview program
 > before creating resources. AKS, the model deployment, ACR, and telemetry can
 > incur charges.
+
+## Third-party components
+
+No third-party source code is vendored in this repository. The sample downloads
+Python dependencies listed in `src/agent-framework-agent-basic-responses-byoaks/uv.lock`
+and uses the Python and uv container images in its Dockerfile. These components
+have their own licenses. The `gpt-oss-120b` model is deployed through Foundry
+and isn't included in this repository.
 
 ## How it works
 
@@ -252,6 +264,29 @@ captured. The GPT-OSS compatibility path isn't guaranteed to emit model spans;
 verify them explicitly. Message-content capture is a separate,
 privacy-sensitive configuration choice.
 
+### Telemetry and data collection
+
+The software may collect information about you and your use of the software
+and send it to Microsoft. Microsoft may use this information to provide
+services and improve our products and services. You may turn off telemetry as
+described below. Some features may enable you and Microsoft to collect data
+from users of your applications. If you use these features, you must comply
+with applicable law, including providing appropriate notices to users of your
+applications together with a copy of the
+[Microsoft Privacy Statement](https://go.microsoft.com/fwlink/?LinkID=824704).
+
+This sample's provisioning flow connects Application Insights to the Foundry
+project. Hosted-agent telemetry can include traces, logs, metrics, and, depending
+on configuration, prompts and responses. To stop sending hosted-agent telemetry
+to Application Insights, disable project monitoring by disconnecting or
+removing the project's Application Insights resource. Previously collected data
+remains subject to its retention policy. If you separately configured an OTLP
+exporter, remove its general and per-signal endpoint settings and deploy a new
+agent version to stop that export as well. These controls don't necessarily
+disable telemetry from Azure services or other tools. See
+[hosted-agent telemetry](https://learn.microsoft.com/azure/foundry/agents/how-to/configure-hosted-agent-telemetry)
+and [Foundry tracing and data handling](https://learn.microsoft.com/azure/foundry/observability/concepts/trace-data).
+
 ## Run locally
 
 After provisioning a project and model, copy the example environment file in
@@ -306,3 +341,12 @@ approved environment.
 
 - [Hosted agents overview](https://learn.microsoft.com/azure/foundry/agents/concepts/hosted-agents)
 - [Deploy a hosted agent](https://learn.microsoft.com/azure/foundry/agents/how-to/deploy-hosted-agent)
+
+## Trademarks
+
+This project may contain trademarks or logos for projects, products, or
+services. Authorized use of Microsoft trademarks or logos is subject to and
+must follow [Microsoft's Trademark & Brand Guidelines](https://www.microsoft.com/legal/intellectualproperty/trademarks).
+Use of Microsoft trademarks or logos in modified versions of this project must
+not cause confusion or imply Microsoft sponsorship. Any use of third-party
+trademarks or logos are subject to those third-party's policies.
