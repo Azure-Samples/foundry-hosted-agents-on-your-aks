@@ -27,6 +27,9 @@ json_output = "json" in args
 if args[:2] == ["group", "show"]:
     pass
 elif args[:1] == ["rest"]:
+    if case in ("create-sku-fails", "reuse-sku-fails"):
+        print("simulated SKU query failure", file=sys.stderr)
+        sys.exit(3)
     rows = [
         ["Standard_D4ds_v5", "4", "16", "True", "True", "V2", "x64"],
         ["Standard_D8as_v5", "8", "32", "True", "True", "V2", "x64"],
@@ -40,13 +43,13 @@ elif args[:2] == ["aks", "list"]:
     if case == "cluster-list-fails":
         print("simulated cluster list failure", file=sys.stderr)
         sys.exit(3)
-    names = [] if case == "create" else ["test-aks"]
+    names = [] if case in ("create", "create-sku-fails") else ["test-aks"]
     print(json.dumps(names) if json_output else "\n".join(names))
 elif args[:3] == ["aks", "nodepool", "list"]:
     if case == "pool-list-fails":
         print("simulated node pool list failure", file=sys.stderr)
         sys.exit(3)
-    names = [] if case == "create" else ["sandbox"]
+    names = [] if case in ("create", "create-sku-fails", "reuse-pool-missing") else ["sandbox"]
     print(json.dumps(names) if json_output else "\n".join(names))
 elif args[:2] == ["aks", "show"] or args[:3] == ["aks", "nodepool", "show"]:
     if case == "cluster-show-retry" and args[:2] == ["aks", "show"]:
@@ -57,7 +60,7 @@ elif args[:2] == ["aks", "show"] or args[:3] == ["aks", "nodepool", "show"]:
             sys.exit(3)
     print("Succeeded")
 elif args[:2] == ["aks", "create"] or args[:3] == ["aks", "nodepool", "add"]:
-    if case != "create":
+    if case not in ("create", "reuse-pool-missing"):
         sys.exit("unexpected mutation")
 else:
     sys.exit("unexpected az command: " + repr(args))
@@ -162,9 +165,37 @@ class ProvisionScriptTests(unittest.TestCase):
                     pool_creates = [call for call in calls if call[:3] == ["aks", "nodepool", "add"]]
                     self.assertEqual(len(cluster_creates), int(case == "create"))
                     self.assertEqual(len(pool_creates), int(case == "create"))
+                    self.assertEqual(sum(call[:1] == ["rest"] for call in calls), int(case == "create"))
                     if pool_creates:
                         self.assertIn("KataVmIsolation", pool_creates[0])
                         self.assertIn("agents.ai.azure.com/sandbox-node=true", pool_creates[0])
+
+    def test_existing_cluster_reuse_does_not_depend_on_vm_sku_lookup(self):
+        for shell, command in self.shells:
+            with self.subTest(shell=shell):
+                result, calls = self.run_script(shell, command, "reuse-sku-fails")
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertFalse(any(call[:1] == ["rest"] for call in calls))
+                self.assertFalse(any(call[:2] == ["aks", "create"] for call in calls))
+                self.assertFalse(any(call[:3] == ["aks", "nodepool", "add"] for call in calls))
+
+    def test_missing_sandbox_pool_selects_only_its_vm_size(self):
+        for shell, command in self.shells:
+            with self.subTest(shell=shell):
+                result, calls = self.run_script(shell, command, "reuse-pool-missing")
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertEqual(sum(call[:1] == ["rest"] for call in calls), 1)
+                self.assertFalse(any(call[:2] == ["aks", "create"] for call in calls))
+                self.assertEqual(sum(call[:3] == ["aks", "nodepool", "add"] for call in calls), 1)
+
+    def test_failed_vm_sku_lookup_does_not_create_partial_cluster(self):
+        for shell, command in self.shells:
+            with self.subTest(shell=shell):
+                result, calls = self.run_script(shell, command, "create-sku-fails")
+                self.assertNotEqual(result.returncode, 0)
+                self.assertTrue(any(call[:1] == ["rest"] for call in calls))
+                self.assertFalse(any(call[:2] == ["aks", "create"] for call in calls))
+                self.assertFalse(any(call[:3] == ["aks", "nodepool", "add"] for call in calls))
 
     def test_failed_provisioning_query_is_reported_and_retried(self):
         for shell, command in self.shells:
