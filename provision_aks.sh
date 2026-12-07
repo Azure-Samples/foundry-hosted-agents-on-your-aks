@@ -343,10 +343,15 @@ wait_for_provisioning_state() {
       echo "Could not query provisioning state for ${label}; retrying." >&2
       state=""
     fi
+    state="${state//$'\r'/}"
     case "$state" in
       Succeeded) return 0 ;;
-      Failed|Canceled)
+      Failed)
         echo "${label} reached terminal state ${state}." >&2
+        return 1
+        ;;
+      Canceled)
+        echo "${label} reached terminal state ${state}. Wait for any background cluster or policy operations to finish, then reconcile with: az aks update --subscription ${SUBSCRIPTION_ID} -g ${RESOURCE_GROUP} -n ${AKS_NAME} --yes" >&2
         return 1
         ;;
     esac
@@ -418,8 +423,26 @@ fi
 wait_for_provisioning_state "AKS node pool sandbox" \
   az aks nodepool show --subscription "$SUBSCRIPTION_ID" -g "$RESOURCE_GROUP" --cluster-name "$AKS_NAME" -n sandbox --query provisioningState -o tsv
 
+# Re-verify cluster and node pools in case pool creation preempted a background operation.
+wait_for_provisioning_state "AKS cluster ${AKS_NAME}" \
+  az aks show --subscription "$SUBSCRIPTION_ID" -g "$RESOURCE_GROUP" -n "$AKS_NAME" --query provisioningState -o tsv
+if ! POOL_NAMES="$(az aks nodepool list --subscription "$SUBSCRIPTION_ID" -g "$RESOURCE_GROUP" --cluster-name "$AKS_NAME" --query "[?mode=='System' || name=='sandbox'].name" -o tsv)"; then
+  echo "Failed to list node pools for AKS cluster ${AKS_NAME}." >&2
+  exit 1
+fi
+POOL_NAMES="${POOL_NAMES//$'\r'/}"
+if [[ -z "$POOL_NAMES" ]]; then
+  echo "Failed to list node pools for AKS cluster ${AKS_NAME}." >&2
+  exit 1
+fi
+while IFS= read -r pool_name; do
+  [[ -z "$pool_name" ]] && continue
+  wait_for_provisioning_state "AKS node pool ${pool_name}" \
+    az aks nodepool show --subscription "$SUBSCRIPTION_ID" -g "$RESOURCE_GROUP" --cluster-name "$AKS_NAME" -n "$pool_name" --query provisioningState -o tsv
+done <<<"$POOL_NAMES"
+
 echo
-echo "AKS provisioning complete. Cluster/pool report Succeeded."
+echo "AKS provisioning complete. Cluster and node pools report Succeeded."
 echo "This script did not create ACR resources, change NSG rules, or configure an ACR image-admission policy."
 echo "Before deploying agents, verify Ready nodes and complete the remaining Foundry BYO-AKS prerequisites."
 echo "FOUNDRY_RESOURCE_GROUP_ID=${FOUNDRY_RESOURCE_GROUP_ID}"

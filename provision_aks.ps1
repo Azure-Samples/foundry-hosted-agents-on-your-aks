@@ -448,7 +448,7 @@ function Wait-ForProvisioningState {
         switch ($state) {
             "Succeeded" { return }
             "Failed" { throw "$Label reached terminal state $state." }
-            "Canceled" { throw "$Label reached terminal state $state." }
+            "Canceled" { throw "$Label reached terminal state $state. Wait for any background cluster or policy operations to finish, then reconcile with: az aks update --subscription $subscriptionId -g $ResourceGroup -n $aksName --yes" }
         }
 
         $stateDisplay = if ([string]::IsNullOrWhiteSpace($state)) { "unavailable" } else { $state }
@@ -634,8 +634,26 @@ Wait-ForProvisioningState `
     -Label "AKS node pool sandbox" `
     -AzArguments @("aks", "nodepool", "show", "--subscription", $subscriptionId, "-g", $ResourceGroup, "--cluster-name", $aksName, "-n", "sandbox", "--query", "provisioningState", "-o", "tsv")
 
+# Re-verify cluster and node pools in case pool creation preempted a background operation.
+Wait-ForProvisioningState `
+    -Label "AKS cluster $aksName" `
+    -AzArguments @("aks", "show", "--subscription", $subscriptionId, "-g", $ResourceGroup, "-n", $aksName, "--query", "provisioningState", "-o", "tsv")
+$poolListResult = Invoke-NativeCaptureAllowFailure -Command "az" -Arguments @(
+    "aks", "nodepool", "list", "--subscription", $subscriptionId, "-g", $ResourceGroup,
+    "--cluster-name", $aksName, "--query", "[?mode=='System' || name=='sandbox'].name", "-o", "tsv"
+)
+$poolNames = @($poolListResult.Output -split '\r?\n' | ForEach-Object { "$_".Trim() } | Where-Object { $_ })
+if ($poolListResult.ExitCode -ne 0 -or $poolNames.Count -eq 0) {
+    throw "Failed to list node pools for AKS cluster $aksName."
+}
+foreach ($poolName in $poolNames) {
+    Wait-ForProvisioningState `
+        -Label "AKS node pool $poolName" `
+        -AzArguments @("aks", "nodepool", "show", "--subscription", $subscriptionId, "-g", $ResourceGroup, "--cluster-name", $aksName, "-n", $poolName, "--query", "provisioningState", "-o", "tsv")
+}
+
 Write-Host ""
-Write-Host "AKS provisioning complete. Cluster/pool report Succeeded."
+Write-Host "AKS provisioning complete. Cluster and node pools report Succeeded."
 Write-Host "This script did not create ACR resources, change NSG rules, or configure an ACR image-admission policy."
 Write-Host "Before deploying agents, verify Ready nodes and complete the remaining Foundry BYO-AKS prerequisites."
 Write-Host "FOUNDRY_RESOURCE_GROUP_ID=$foundryResourceGroupId"
