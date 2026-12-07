@@ -13,9 +13,10 @@ deployment template. Review the prerequisites and security configuration
 before deploying it.
 
 > [!IMPORTANT]
-> Bring-your-own AKS hosting is a preview capability. Your subscription,
-> region, cluster, and Foundry extensions must be enabled and supported for
-> the preview. Confirm the current requirements with your preview program
+> Bring-your-own AKS hosting is a preview capability. Your region, cluster,
+> and Foundry extensions must be supported for the preview. Confirm the
+> current requirements in the
+> [prerequisites](https://learn.microsoft.com/azure/foundry/agents/how-to/hosted-agent-own-aks-prerequisites)
 > before creating resources. AKS, the model deployment, ACR, and telemetry can
 > incur charges.
 
@@ -48,7 +49,7 @@ set the project endpoint and model deployment name.
 
 ## Prerequisites
 
-- An Azure subscription and region approved for the BYO AKS preview, with
+- An Azure subscription and a region that supports BYO AKS hosted agents, with
   quota for AKS node pools and the `gpt-oss-120b` Global Standard deployment.
 - An existing, compatible AKS cluster, or permission to create one with the
   optional scripts below. An existing resource group is required by the
@@ -57,9 +58,9 @@ set the project endpoint and model deployment name.
   [Azure Developer CLI (`azd`) 1.27.1 or later](https://learn.microsoft.com/azure/developer/azure-developer-cli/install-azd).
   Install the Azure CLI `aks-preview` extension if using the cluster scripts.
 - The `microsoft.foundry` azd extension bundle, including versions of
-  `azure.ai.agents` and `azure.ai.projects` that support BYO AKS. The standard
-  extension bundle may not yet contain a preview capability; obtain a
-  compatible build through the preview program if needed.
+  `azure.ai.agents` and `azure.ai.projects` that support BYO AKS. Install or
+  update the extensions as described in the
+  [quickstart](https://aka.ms/foundry-byo-aks-quickstart) prerequisites.
 - [Python 3.13](https://www.python.org/downloads/) and
   [uv 0.11.7](https://docs.astral.sh/uv/getting-started/installation/) for
   local development. `kubectl` and `kubelogin` are useful for checking the
@@ -89,9 +90,9 @@ at least one node, and have the label
 `agents.ai.azure.com/sandbox-node=true`.
 
 Kubernetes versions and Kata node images qualified for the preview can change.
-Check the current requirements and regional availability with the preview
-program, then verify the cluster and pool are provisioned and their nodes are
-ready.
+Check the current requirements and regional availability in the
+[prerequisites](https://learn.microsoft.com/azure/foundry/agents/how-to/hosted-agent-own-aks-prerequisites),
+then verify the cluster and pool are provisioned and their nodes are ready.
 
 ## Prepare the AKS cluster
 
@@ -99,7 +100,7 @@ If you already have a compatible cluster, record its Azure resource ID and
 continue to [Configure and provision Foundry](#configure-and-provision-foundry).
 Otherwise, use the scripts to create a cluster and sandbox pool.
 
-Choose names that aren't already in use, an approved subscription and region,
+Choose names that aren't already in use, a subscription and supported region,
 and a currently qualified AKS version. Create the resource group if necessary,
 review the preview, and only then apply it:
 
@@ -322,7 +323,7 @@ python -m unittest discover -s tests -v
 
 - **Provisioning doesn't recognize `agentHosting` or the preview flag:** check
   that the preview-enabled projects and agents extensions are installed and
-  that the subscription and region are approved.
+  up to date and that the region is supported.
 - **The agent can't pull its image or start:** check the ACR connection and
   permissions, AKS network access, Kata node image, node labels and pool
   readiness.
@@ -337,9 +338,9 @@ python -m unittest discover -s tests -v
   Application Insights connection. Check model spans and content capture
   separately from the root trace.
 
-This sample requires a preview-enabled BYO AKS cluster and a GPT-OSS
-deployment, so validate the multi-turn contract and cluster placement in an
-approved environment.
+This sample requires a compatible BYO AKS cluster and a GPT-OSS deployment,
+so validate the multi-turn contract and cluster placement in your own
+environment.
 
 ## Next steps
 
