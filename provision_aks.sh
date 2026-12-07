@@ -15,6 +15,8 @@ set -euo pipefail
 export MSYS_NO_PATHCONV=1
 
 APPLY=false
+AVAILABLE_VM_SKUS=""
+AVAILABLE_VM_SKUS_LOADED=false
 
 usage() {
   cat <<'EOF'
@@ -191,6 +193,7 @@ query_vm_skus_with_progress() {
     fi
     if ((status == 0)); then
       AVAILABLE_VM_SKUS="$(<"$stdout_file")"
+      AVAILABLE_VM_SKUS_LOADED=true
       sku_count="$(awk 'NF { count++ } END { print count + 0 }' "$stdout_file")"
       echo "Received ${sku_count} subscription-available VM SKUs after ${elapsed}s."
       rm -f "$stdout_file" "$stderr_file"
@@ -366,22 +369,22 @@ run az group show --subscription "$SUBSCRIPTION_ID" --name "$RESOURCE_GROUP" --o
 echo "Reusing resource group: ${RESOURCE_GROUP_SCOPE}"
 
 # Step 1: AKS and sandbox-pool provisioning.
-load_available_vm_skus
-SYSTEM_NODE_VM_SIZE="$(
-  select_vm_size "system node pool" "$SYSTEM_NODE_VM_SIZE" "Standard_D4ds_v5" 4 16
-)"
-SANDBOX_NODE_VM_SIZE="$(
-  select_vm_size "sandbox node pool" "$SANDBOX_NODE_VM_SIZE" "Standard_D8as_v5" 8 32
-)"
-echo "Selected system node VM size:  ${SYSTEM_NODE_VM_SIZE}"
-echo "Selected sandbox node VM size: ${SANDBOX_NODE_VM_SIZE}"
-
 if ! AKS_NAMES="$(az aks list --subscription "$SUBSCRIPTION_ID" -g "$RESOURCE_GROUP" --query '[].name' -o tsv)"; then
   echo "Failed to list AKS clusters. Check Azure CLI access before retrying." >&2
   exit 1
 fi
 AKS_NAMES="${AKS_NAMES//$'\r'/}"
 if ! grep -Fxq -- "$AKS_NAME" <<<"$AKS_NAMES"; then
+  load_available_vm_skus
+  SYSTEM_NODE_VM_SIZE="$(
+    select_vm_size "system node pool" "$SYSTEM_NODE_VM_SIZE" "Standard_D4ds_v5" 4 16
+  )"
+  SANDBOX_NODE_VM_SIZE="$(
+    select_vm_size "sandbox node pool" "$SANDBOX_NODE_VM_SIZE" "Standard_D8as_v5" 8 32
+  )"
+  echo "Selected system node VM size:  ${SYSTEM_NODE_VM_SIZE}"
+  echo "Selected sandbox node VM size: ${SANDBOX_NODE_VM_SIZE}"
+
   run az aks create --subscription "$SUBSCRIPTION_ID" -g "$RESOURCE_GROUP" -n "$AKS_NAME" --location "$LOCATION" \
     --kubernetes-version "$KUBERNETES_VERSION" --node-vm-size "$SYSTEM_NODE_VM_SIZE" \
     --node-count 1 --network-plugin azure --network-plugin-mode overlay \
@@ -399,6 +402,14 @@ if ! POOL_NAMES="$(az aks nodepool list --subscription "$SUBSCRIPTION_ID" -g "$R
 fi
 POOL_NAMES="${POOL_NAMES//$'\r'/}"
 if ! grep -Fxq -- "sandbox" <<<"$POOL_NAMES"; then
+  if [[ "$AVAILABLE_VM_SKUS_LOADED" != true ]]; then
+    load_available_vm_skus
+    SANDBOX_NODE_VM_SIZE="$(
+      select_vm_size "sandbox node pool" "$SANDBOX_NODE_VM_SIZE" "Standard_D8as_v5" 8 32
+    )"
+    echo "Selected sandbox node VM size: ${SANDBOX_NODE_VM_SIZE}"
+  fi
+
   run az aks nodepool add --subscription "$SUBSCRIPTION_ID" -g "$RESOURCE_GROUP" --cluster-name "$AKS_NAME" -n sandbox \
     --mode User --node-count 1 --node-vm-size "$SANDBOX_NODE_VM_SIZE" --os-sku AzureLinux \
     --workload-runtime KataVmIsolation \

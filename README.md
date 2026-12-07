@@ -133,14 +133,15 @@ az group create --subscription $env:AZURE_SUBSCRIPTION_ID `
 .\provision_aks.ps1 -Apply
 ```
 
-Both scripts print `AKS_RESOURCE_ID`. During apply, they select VM sizes
-available to the subscription, preferring `Standard_D4ds_v5` for the system
-pool and `Standard_D8as_v5` for the sandbox pool. Automatic selection requires
-at least 4 vCPUs and 16 GiB for the system pool and 8 vCPUs and 32 GiB for
-the sandbox pool. Set `SYSTEM_NODE_VM_SIZE` or `SANDBOX_NODE_VM_SIZE` to
-choose an available size explicitly. The SKU query doesn't prove that a
-selected size or node image is qualified for the preview or that quota is
-available.
+Both scripts print `AKS_RESOURCE_ID`. When they need to create the cluster or
+sandbox pool, they select VM sizes available to the subscription, preferring
+`Standard_D4ds_v5` for the system pool and `Standard_D8as_v5` for the sandbox
+pool. Automatic selection requires at least 4 vCPUs and 16 GiB for the system
+pool and 8 vCPUs and 32 GiB for the sandbox pool. Set `SYSTEM_NODE_VM_SIZE` or
+`SANDBOX_NODE_VM_SIZE` to choose an available size explicitly; these settings
+are ignored for a cluster or pool that already exists. The SKU query doesn't
+prove that a selected size or node image is qualified for the preview or that
+quota is available.
 
 > [!WARNING]
 > Existing clusters and a pool named `sandbox` are reused without being

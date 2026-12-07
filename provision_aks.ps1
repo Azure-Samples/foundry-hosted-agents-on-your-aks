@@ -529,35 +529,39 @@ Invoke-LoggedCommand -Command "az" -Arguments @("group", "show", "--subscription
 Write-Host "Reusing resource group: $resourceGroupScope"
 
 # Step 1: AKS and sandbox-pool provisioning.
-$availableVmSkus = @(Get-AvailableVmSkus `
-    -SubscriptionId $subscriptionId `
-    -Location $location `
-    -TimeoutSeconds $skuQueryTimeoutSeconds `
-    -MaxAttempts $skuQueryMaxAttempts `
-    -HeartbeatSeconds $skuQueryHeartbeatSeconds)
-$systemNodeVmSize = Resolve-NodeVmSize `
-    -Label "system node pool" `
-    -RequestedSize $systemNodeVmSize `
-    -PreferredSize "Standard_D4ds_v5" `
-    -MinimumVcpus 4 `
-    -MinimumMemoryGB 16 `
-    -AvailableSkus $availableVmSkus `
-    -Location $location
-$sandboxNodeVmSize = Resolve-NodeVmSize `
-    -Label "sandbox node pool" `
-    -RequestedSize $sandboxNodeVmSize `
-    -PreferredSize "Standard_D8as_v5" `
-    -MinimumVcpus 8 `
-    -MinimumMemoryGB 32 `
-    -AvailableSkus $availableVmSkus `
-    -Location $location
-Write-Host "Selected system node VM size:  $systemNodeVmSize"
-Write-Host "Selected sandbox node VM size: $sandboxNodeVmSize"
+$availableVmSkus = @()
+$vmSkusLoaded = $false
 
 if (-not (Test-AzResourceName -Name $aksName -ResourceLabel "AKS clusters" -Arguments @(
     "aks", "list", "--subscription", $subscriptionId, "-g", $ResourceGroup,
     "--query", "[].name", "--output", "json"
 ))) {
+    $availableVmSkus = @(Get-AvailableVmSkus `
+        -SubscriptionId $subscriptionId `
+        -Location $location `
+        -TimeoutSeconds $skuQueryTimeoutSeconds `
+        -MaxAttempts $skuQueryMaxAttempts `
+        -HeartbeatSeconds $skuQueryHeartbeatSeconds)
+    $vmSkusLoaded = $true
+    $systemNodeVmSize = Resolve-NodeVmSize `
+        -Label "system node pool" `
+        -RequestedSize $systemNodeVmSize `
+        -PreferredSize "Standard_D4ds_v5" `
+        -MinimumVcpus 4 `
+        -MinimumMemoryGB 16 `
+        -AvailableSkus $availableVmSkus `
+        -Location $location
+    $sandboxNodeVmSize = Resolve-NodeVmSize `
+        -Label "sandbox node pool" `
+        -RequestedSize $sandboxNodeVmSize `
+        -PreferredSize "Standard_D8as_v5" `
+        -MinimumVcpus 8 `
+        -MinimumMemoryGB 32 `
+        -AvailableSkus $availableVmSkus `
+        -Location $location
+    Write-Host "Selected system node VM size:  $systemNodeVmSize"
+    Write-Host "Selected sandbox node VM size: $sandboxNodeVmSize"
+
     Invoke-LoggedCommand -Command "az" -Arguments @(
         "aks", "create",
         "--subscription", $subscriptionId,
@@ -589,6 +593,25 @@ if (-not (Test-AzResourceName -Name "sandbox" -ResourceLabel "AKS node pools" -A
     "aks", "nodepool", "list", "--subscription", $subscriptionId, "-g", $ResourceGroup,
     "--cluster-name", $aksName, "--query", "[].name", "--output", "json"
 ))) {
+    if (-not $vmSkusLoaded) {
+        $availableVmSkus = @(Get-AvailableVmSkus `
+            -SubscriptionId $subscriptionId `
+            -Location $location `
+            -TimeoutSeconds $skuQueryTimeoutSeconds `
+            -MaxAttempts $skuQueryMaxAttempts `
+            -HeartbeatSeconds $skuQueryHeartbeatSeconds)
+        $vmSkusLoaded = $true
+        $sandboxNodeVmSize = Resolve-NodeVmSize `
+            -Label "sandbox node pool" `
+            -RequestedSize $sandboxNodeVmSize `
+            -PreferredSize "Standard_D8as_v5" `
+            -MinimumVcpus 8 `
+            -MinimumMemoryGB 32 `
+            -AvailableSkus $availableVmSkus `
+            -Location $location
+        Write-Host "Selected sandbox node VM size: $sandboxNodeVmSize"
+    }
+
     Invoke-LoggedCommand -Command "az" -Arguments @(
         "aks", "nodepool", "add",
         "--subscription", $subscriptionId,
