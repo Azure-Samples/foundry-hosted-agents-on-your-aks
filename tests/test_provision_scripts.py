@@ -3,6 +3,7 @@
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -49,15 +50,27 @@ elif args[:3] == ["aks", "nodepool", "list"]:
     if case == "pool-list-fails":
         print("simulated node pool list failure", file=sys.stderr)
         sys.exit(3)
-    names = [] if case in ("create", "create-sku-fails", "reuse-pool-missing") else ["sandbox"]
+    with open(os.environ["FAKE_AZ_LOG"], encoding="utf-8") as log:
+        added_sandbox = any(json.loads(line)[:3] == ["aks", "nodepool", "add"] for line in log)
+    names = (
+        ["nodepool1"]
+        if case in ("create", "create-sku-fails", "reuse-pool-missing") and not added_sandbox
+        else ["nodepool1", "sandbox"]
+    )
     print(json.dumps(names) if json_output else "\n".join(names))
 elif args[:2] == ["aks", "show"] or args[:3] == ["aks", "nodepool", "show"]:
-    if case == "cluster-show-retry" and args[:2] == ["aks", "show"]:
+    if args[:2] == ["aks", "show"]:
         with open(os.environ["FAKE_AZ_LOG"], encoding="utf-8") as log:
             attempts = sum(json.loads(line)[:2] == ["aks", "show"] for line in log)
-        if attempts == 1:
+        if case == "cluster-show-retry" and attempts == 1:
             print("simulated transient query failure", file=sys.stderr)
             sys.exit(3)
+        if case == "cluster-canceled-after-pool" and attempts >= 2:
+            print("Canceled")
+            sys.exit(0)
+    elif case == "system-pool-canceled-after-pool" and "-n" in args and args[args.index("-n") + 1] == "nodepool1":
+        print("Canceled")
+        sys.exit(0)
     print("Succeeded")
 elif args[:2] == ["aks", "create"] or args[:3] == ["aks", "nodepool", "add"]:
     if case not in ("create", "reuse-pool-missing"):
@@ -203,7 +216,28 @@ class ProvisionScriptTests(unittest.TestCase):
                 result, calls = self.run_script(shell, command, "cluster-show-retry")
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
                 self.assertIn("Could not query provisioning state", result.stdout + result.stderr)
-                self.assertEqual(sum(call[:2] == ["aks", "show"] for call in calls), 2)
+                self.assertEqual(sum(call[:2] == ["aks", "show"] for call in calls), 3)
+
+    def test_post_pool_recheck_reports_canceled_cluster_or_system_pool(self):
+        for shell, command in self.shells:
+            for case, expected_label in (
+                ("cluster-canceled-after-pool", "AKS cluster test-aks reached terminal state Canceled"),
+                ("system-pool-canceled-after-pool", "AKS node pool nodepool1 reached terminal state Canceled"),
+            ):
+                with self.subTest(shell=shell, case=case):
+                    result, calls = self.run_script(shell, command, case)
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertNotIn("AKS provisioning complete", result.stdout)
+                    combined_error = re.sub(
+                        r"\s*\n\s*\|\s*",
+                        " ",
+                        re.sub(r"\x1b\[[0-9;]*m", "", result.stdout + result.stderr),
+                    )
+                    self.assertIn(expected_label, combined_error)
+                    self.assertIn(
+                        "az aks update --subscription test-subscription -g test-rg -n test-aks --yes",
+                        combined_error,
+                    )
 
 
 if __name__ == "__main__":
